@@ -46,16 +46,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             super().log_message(format, *args)
 
 
-def free_port(preferred: int) -> int:
+def free_port(host: str, preferred: int) -> int:
+    error: OSError | None = None
     for port in [preferred, *range(preferred + 1, preferred + 20), 0]:
         with socket.socket() as s:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # a port in TIME_WAIT from the last run is free
             try:
-                s.bind(('127.0.0.1', port))
+                s.bind((host, port))
                 return s.getsockname()[1]
-            except OSError:
-                continue
-    raise SystemExit('No free port found')
+            except OSError as e:
+                error = error or e
+    raise SystemExit(f'Cannot listen on {host}: {error}')
 
 
 def main() -> None:
@@ -64,7 +65,7 @@ def main() -> None:
     parser.add_argument('--host', default='127.0.0.1', help='use 0.0.0.0 to share on your network, e.g. to present from another device')
     parser.add_argument('--no-open', action='store_true', help="don't open a browser")
     args = parser.parse_args()
-    port = free_port(args.port) if args.host == '127.0.0.1' else args.port
+    port = free_port(args.host, args.port)
     server = http.server.ThreadingHTTPServer((args.host, port), functools.partial(Handler, directory=str(ROOT)))
     url = f'http://{"localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host}:{port}/'
     print(f'Harness engineering with Pydantic AI: {url}  (Ctrl+C to stop)', flush=True)
